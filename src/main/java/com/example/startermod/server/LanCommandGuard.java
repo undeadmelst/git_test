@@ -1,14 +1,8 @@
 package com.example.startermod.server;
 
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
-import java.lang.reflect.Field;
 import java.util.Locale;
-import java.util.function.Predicate;
 
-import com.mojang.brigadier.tree.CommandNode;
-import com.mojang.brigadier.tree.LiteralCommandNode;
-import com.example.startermod.StarterMod;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -16,7 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.CommandEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -24,7 +17,6 @@ public final class LanCommandGuard {
     private static final String TP_COMMAND = "tp";
     private static final String TELEPORT_COMMAND = "teleport";
     private static final String EXECUTE_COMMAND = "execute";
-    private static final Predicate<CommandSourceStack> ANY_PLAYER = source -> source.getPlayer() != null;
     private static final String PLAYER_NAME_PATTERN = "[A-Za-z0-9_]{1,16}";
     private static final String NUMBER_PATTERN = "-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)";
     private static final String COORDINATE_PATTERN = "(?:[~^](?:" + NUMBER_PATTERN + ")?|" + NUMBER_PATTERN + ")";
@@ -32,16 +24,6 @@ public final class LanCommandGuard {
     private static final String DIMENSION_PATTERN = "[a-z0-9_.-]+:[a-z0-9_./-]+";
 
     private LanCommandGuard() {
-    }
-
-    @SubscribeEvent
-    public static void onRegisterCommands(RegisterCommandsEvent event) {
-        CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
-        CommandNode<CommandSourceStack> root = dispatcher.getRoot();
-
-        relaxPlayerCommandRoot(dispatcher, root, TP_COMMAND);
-        relaxPlayerCommandRoot(dispatcher, root, TELEPORT_COMMAND);
-        relaxPlayerCommandRoot(dispatcher, root, EXECUTE_COMMAND);
     }
 
     @SubscribeEvent
@@ -78,21 +60,6 @@ public final class LanCommandGuard {
         if (gameType == GameType.CREATIVE || gameType == GameType.SPECTATOR) {
             player.setGameMode(GameType.SURVIVAL);
         }
-    }
-
-    private static void relaxPlayerCommandRoot(
-            CommandDispatcher<CommandSourceStack> dispatcher,
-            CommandNode<CommandSourceStack> root,
-            String name
-    ) {
-        CommandNode<CommandSourceStack> existing = root.getChild(name);
-        if (existing instanceof LiteralCommandNode<CommandSourceStack> literal) {
-            setRequirement(literal, ANY_PLAYER);
-            StarterMod.LOGGER.debug("Relaxed root permission for /{}; execution remains guarded by {}.", name, StarterMod.MOD_ID);
-            return;
-        }
-
-        dispatcher.register(net.minecraft.commands.Commands.literal(name).requires(ANY_PLAYER));
     }
 
     private static boolean isAllowedLimitedTeleport(ParseResults<CommandSourceStack> parseResults, ServerPlayer player) {
@@ -169,13 +136,4 @@ public final class LanCommandGuard {
         return server != null && server.isSingleplayerOwner(player.getGameProfile());
     }
 
-    private static void setRequirement(CommandNode<CommandSourceStack> node, Predicate<CommandSourceStack> requirement) {
-        try {
-            Field field = CommandNode.class.getDeclaredField("requirement");
-            field.setAccessible(true);
-            field.set(node, requirement);
-        } catch (ReflectiveOperationException exception) {
-            StarterMod.LOGGER.error("Unable to relax /{} permission. Non-host /tp may remain unavailable.", node.getName(), exception);
-        }
-    }
 }
