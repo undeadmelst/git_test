@@ -2,6 +2,7 @@ package com.example.startermod.server;
 
 import com.mojang.brigadier.ParseResults;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -22,6 +23,10 @@ public final class LanCommandGuard {
     private static final String COORDINATE_PATTERN = "(?:[~^](?:" + NUMBER_PATTERN + ")?|" + NUMBER_PATTERN + ")";
     private static final String ROTATION_PATTERN = "(?:~(?:" + NUMBER_PATTERN + ")?|" + NUMBER_PATTERN + ")";
     private static final String DIMENSION_PATTERN = "[a-z0-9_.-]+:[a-z0-9_./-]+";
+    private static final Pattern PLAYER_NAME = Pattern.compile(PLAYER_NAME_PATTERN);
+    private static final Pattern COORDINATE = Pattern.compile(COORDINATE_PATTERN);
+    private static final Pattern ROTATION = Pattern.compile(ROTATION_PATTERN);
+    private static final Pattern DIMENSION = Pattern.compile(DIMENSION_PATTERN);
 
     private LanCommandGuard() {
     }
@@ -84,7 +89,7 @@ public final class LanCommandGuard {
     private static boolean isAllowedExecuteTeleportCommand(String[] parts, ServerPlayer player) {
         if (parts.length < 8
                 || !"in".equalsIgnoreCase(parts[1])
-                || !parts[2].matches(DIMENSION_PATTERN)
+                || !DIMENSION.matcher(parts[2]).matches()
                 || !"run".equalsIgnoreCase(parts[3])) {
             return false;
         }
@@ -103,6 +108,9 @@ public final class LanCommandGuard {
             case 2 -> isSelfTarget(parts[argumentStart], player) && isPlayerTarget(parts[argumentStart + 1]);
             case 3 -> areCoordinates(parts, argumentStart);
             case 4 -> isSelfTarget(parts[argumentStart], player) && areCoordinates(parts, argumentStart + 1);
+            case 5 -> areCoordinates(parts, argumentStart)
+                    && isRotation(parts[argumentStart + 3])
+                    && isRotation(parts[argumentStart + 4]);
             case 6 -> isSelfTarget(parts[argumentStart], player)
                     && areCoordinates(parts, argumentStart + 1)
                     && isRotation(parts[argumentStart + 4])
@@ -116,15 +124,15 @@ public final class LanCommandGuard {
     }
 
     private static boolean isCoordinate(String value) {
-        return value.matches(COORDINATE_PATTERN);
+        return COORDINATE.matcher(value).matches();
     }
 
     private static boolean isRotation(String value) {
-        return value.matches(ROTATION_PATTERN);
+        return ROTATION.matcher(value).matches();
     }
 
     private static boolean isPlayerTarget(String value) {
-        return "@s".equals(value) || value.matches(PLAYER_NAME_PATTERN);
+        return "@s".equals(value) || PLAYER_NAME.matcher(value).matches();
     }
 
     private static boolean isSelfTarget(String value, ServerPlayer player) {
