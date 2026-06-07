@@ -23,8 +23,13 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 public final class LanCommandGuard {
     private static final String TP_COMMAND = "tp";
     private static final String TELEPORT_COMMAND = "teleport";
+    private static final String EXECUTE_COMMAND = "execute";
     private static final Predicate<CommandSourceStack> ANY_PLAYER = source -> source.getPlayer() != null;
     private static final String PLAYER_NAME_PATTERN = "[A-Za-z0-9_]{1,16}";
+    private static final String NUMBER_PATTERN = "-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)";
+    private static final String COORDINATE_PATTERN = "(?:[~^](?:" + NUMBER_PATTERN + ")?|" + NUMBER_PATTERN + ")";
+    private static final String ROTATION_PATTERN = "(?:~(?:" + NUMBER_PATTERN + ")?|" + NUMBER_PATTERN + ")";
+    private static final String DIMENSION_PATTERN = "[a-z0-9_.-]+:[a-z0-9_./-]+";
 
     private LanCommandGuard() {
     }
@@ -36,6 +41,7 @@ public final class LanCommandGuard {
 
         relaxPlayerCommandRoot(dispatcher, root, TP_COMMAND);
         relaxPlayerCommandRoot(dispatcher, root, TELEPORT_COMMAND);
+        relaxPlayerCommandRoot(dispatcher, root, EXECUTE_COMMAND);
     }
 
     @SubscribeEvent
@@ -48,7 +54,7 @@ public final class LanCommandGuard {
         }
 
         event.setCanceled(true);
-        parseResults.getContext().getSource().sendFailure(Component.literal("Only player-to-player /tp is allowed for non-host players."));
+        parseResults.getContext().getSource().sendFailure(Component.literal("Non-host players can only teleport themselves to players or coordinates."));
     }
 
     @SubscribeEvent
@@ -95,19 +101,67 @@ public final class LanCommandGuard {
             command = command.substring(1).trim();
         }
 
-        String[] parts = command.split("\\s+");
-        String root = parts[0].toLowerCase(Locale.ROOT);
-        if (parts.length < 2 || parts.length > 3 || (!TP_COMMAND.equals(root) && !TELEPORT_COMMAND.equals(root))) {
+        if (command.isEmpty()) {
             return false;
         }
 
-        for (int i = 1; i < parts.length; i++) {
-            if (!parts[i].matches(PLAYER_NAME_PATTERN)) {
-                return false;
-            }
+        String[] parts = command.split("\\s+");
+        String root = parts[0].toLowerCase(Locale.ROOT);
+        if (TP_COMMAND.equals(root) || TELEPORT_COMMAND.equals(root)) {
+            return isAllowedTeleportCommand(parts, 0, player);
         }
 
-        return parts.length == 2 || parts[1].equalsIgnoreCase(player.getGameProfile().getName());
+        return EXECUTE_COMMAND.equals(root) && isAllowedExecuteTeleportCommand(parts, player);
+    }
+
+    private static boolean isAllowedExecuteTeleportCommand(String[] parts, ServerPlayer player) {
+        if (parts.length < 8
+                || !"in".equalsIgnoreCase(parts[1])
+                || !parts[2].matches(DIMENSION_PATTERN)
+                || !"run".equalsIgnoreCase(parts[3])) {
+            return false;
+        }
+
+        String nestedRoot = parts[4].toLowerCase(Locale.ROOT);
+        return (TP_COMMAND.equals(nestedRoot) || TELEPORT_COMMAND.equals(nestedRoot))
+                && isAllowedTeleportCommand(parts, 4, player);
+    }
+
+    private static boolean isAllowedTeleportCommand(String[] parts, int rootIndex, ServerPlayer player) {
+        int argumentStart = rootIndex + 1;
+        int argumentCount = parts.length - argumentStart;
+
+        return switch (argumentCount) {
+            case 1 -> isPlayerTarget(parts[argumentStart]);
+            case 2 -> isSelfTarget(parts[argumentStart], player) && isPlayerTarget(parts[argumentStart + 1]);
+            case 3 -> areCoordinates(parts, argumentStart);
+            case 4 -> isSelfTarget(parts[argumentStart], player) && areCoordinates(parts, argumentStart + 1);
+            case 6 -> isSelfTarget(parts[argumentStart], player)
+                    && areCoordinates(parts, argumentStart + 1)
+                    && isRotation(parts[argumentStart + 4])
+                    && isRotation(parts[argumentStart + 5]);
+            default -> false;
+        };
+    }
+
+    private static boolean areCoordinates(String[] parts, int start) {
+        return isCoordinate(parts[start]) && isCoordinate(parts[start + 1]) && isCoordinate(parts[start + 2]);
+    }
+
+    private static boolean isCoordinate(String value) {
+        return value.matches(COORDINATE_PATTERN);
+    }
+
+    private static boolean isRotation(String value) {
+        return value.matches(ROTATION_PATTERN);
+    }
+
+    private static boolean isPlayerTarget(String value) {
+        return "@s".equals(value) || value.matches(PLAYER_NAME_PATTERN);
+    }
+
+    private static boolean isSelfTarget(String value, ServerPlayer player) {
+        return "@s".equals(value) || value.equalsIgnoreCase(player.getGameProfile().getName());
     }
 
     private static boolean isLanOwner(ServerPlayer player) {
