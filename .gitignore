@@ -32,6 +32,20 @@ target/
 bin/
 obj/
 
+# Gradle
+.gradle/
+.tools/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+
+# Minecraft/NeoForge dev runs
+run/
+runs/
+
+# Built release archives
+release-zips/*.zip
+!release-zips/.gitkeep
+
 # Caches and temporary files
 .cache/
 .parcel-cache/
